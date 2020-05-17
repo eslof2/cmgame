@@ -1,5 +1,4 @@
 from default_imports import *
-from properties import UserAttr
 
 from .place import Place
 from .update import Update
@@ -13,24 +12,22 @@ class ItemRequest(Enum):
     UPDATE = auto()
 
 
+routes = {
+    ItemRequest.PLACE: Route(Place, View.generic),
+    ItemRequest.UPDATE: Route(Update, View.generic),
+}
+
+
 def lambda_handler(event, context):
-    """High-level overview: Request is validated, user is authenticated, and
-    for each request we .validate the contents and .run the requested action."""
+    """Return of 'handler.validate()' is passed to 'handler.run()'.
+    Finally the return value of 'handler.run()' is passed to associated 'route.output()'."""
 
-    req = validate_request(event, ItemRequest)
     user_id = User.validate_id(event)
+    req = validate_request(event, ItemRequest)
 
-    if req == ItemRequest.PLACE:
-        user_data = User.get(
-            user_id=user_id,
-            attributes=f"{UserAttr.INVENTORY_COUNT}, {UserAttr.CURRENT_HOME}",
-        )
-        Place.validate(event, user_data)
-        result = Place.run(event, user_data)
-        return View.generic(result)
+    with routes[req] as route:
+        handler = route.handler
+        output = route.output
 
-    elif req == ItemRequest.UPDATE:
-        user_data = User.get(user_id, UserAttr.CURRENT_HOME)
-        Update.validate(event)
-        result = Update.run(event, user_data)
-        return View.generic(result)
+    valid_data = handler.validate(event, user_id)
+    output(handler.run(event, user_id, valid_data))
